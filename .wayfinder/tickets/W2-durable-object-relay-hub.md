@@ -38,6 +38,21 @@ whether latency/cost make it viable for a browser-only relay.
 - Does the wasm client tolerate a relay that drops frames under load (S7-style
   "Failed to establish connection"), i.e. how much fidelity is actually needed?
 
+## Existing reference (2026-08-16)
+
+`sternelee/iroh-relay-worker` is a working Workers+DO relay PoC: explicit
+challenge handshake, per-endpoint-DO routing with Hibernation, datagram
+fan-out, Ping/Pong/EndpointGone — passing against the real iroh-relay client
+and a browser-chat app. Full notes:
+`.wayfinder/research/iroh-relay-worker-reference.md`.
+
+Implications for this ticket:
+- Per-endpoint DO routing **requires a pre-auth route key** (the PoC uses an
+  auth token). An open, no-auth relay (our use case) needs a **single hub DO**
+  that registers connections by the key revealed in `ClientAuth` — the
+  hub-vs-per-endpoint tradeoff is decided here.
+- Stack can be workers-rs (the PoC's) or TS; the codec is small either way.
+
 ## Acceptance
 
 - Two browser tabs in the same Worker relay exchange datagrams end-to-end

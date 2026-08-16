@@ -2,9 +2,9 @@
 id: W1
 title: Relay protocol wire format
 type: research
-status: open
+status: in_progress
 blocked_by: []
-assigned:
+assigned: dev
 ---
 
 ## Question
