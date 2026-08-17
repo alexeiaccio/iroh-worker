@@ -1,0 +1,52 @@
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Typecheck (effect-tsgo)
+        run: npm run typecheck
+
+      - name: Lint (oxlint + effecttsgo presets)
+        run: npm run lint
+
+      # Codec parity gate — byte-identical golden vectors (R7). The full
+      # loopback/latency/E2E suite needs a live relay, so it is not run here.
+      - name: Codec parity tests
+        run: npm run test:codec
+
+      # Alchemy deploys via its own CLI (rolldown bundling + state store).
+      # GitHub Actions sets CI=true, so Alchemy reads the env-var credentials.
+      - name: Deploy (Alchemy) to prod
+        run: bun alchemy deploy --yes --stage prod
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
