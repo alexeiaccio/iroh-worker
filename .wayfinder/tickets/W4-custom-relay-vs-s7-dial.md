@@ -2,9 +2,9 @@
 id: W4
 title: Does a custom relay change the S7 dial outcome?
 type: research
-status: open
+status: closed
 blocked_by: [W2, W3]
-assigned:
+assigned: dev
 ---
 
 ## Question
@@ -34,3 +34,51 @@ relay contention), or engine-level (would fail against any relay)?
   `memory_lookup` seeding path, `EndpointAddr` construction) and whether a
   wrapper can feed the dial a relay-addressed `EndpointAddr` directly — that
   is the real fix, and the Worker relay is still the deployment vehicle.
+
+## Resolution
+
+Closed 2026-08-17 (partial outcome — see below). Full attempt log:
+`.wayfinder/research/w4-attempt-log.md`.
+
+**What got verified (all against the Worker relay, `wrangler dev` local):**
+- Real `iroh-relay` 1.0.3 client: handshake, A→B/B→A datagrams,
+  EndpointGone, ping/pong, server keepalive — PASS (multiple runs).
+- Real browser WebSocket (Chromium): full handshake + both datagram
+  directions — PASS.
+- 14 raw-WS loopback tests + vitest integration + 28 codec tests — PASS.
+- **Real native docs engine (iroh 1.0.3 + iroh-docs 0.101 via
+  `RelayMode::Custom`): 6/6 runs PASS** — create → set → share → ticket
+  embeds the worker relay URL → B `import_and_subscribe` → live
+  `InsertRemote`; `sync finished sent=0 recv=1`. Forward latency
+  A→B p50=0.40ms p99=2.29ms.
+
+**Both comparison legs are blocked (neither a relay defect):**
+- n0 public relay baseline: iroh's hickory DNS resolver times out for
+  `use1-1.relay.n0.iroh.link.` in this sandbox (`Resolve failed, IPv4/6:
+  Request timed out`) even though system DNS resolves it; DNS-egress
+  restriction of the sandbox.
+- Real wasm docs engine (S7 surface): crates.io `iroh 1.0.3` cannot compile
+  to `wasm32-unknown-unknown` because `iroh-relay 1.0.3` unconditionally
+  depends on `hyper` (server/client/http1) → `tokio` `net` → `mio`, which
+  errors on wasm. Needs the upstream workspace or a small target-gate patch.
+
+**Verdict:** relay-vs-engine at the S7 (wasm docs) level — **not yet
+determined**, because the decisive wasm-vs-n0 comparison is blocked in this
+environment. What IS established: every layer this repo controls (wire,
+browser, real client, native docs engine) works reliably through the Worker
+relay; no frame dropped/misordered/rejected under test. Nothing found
+suggests the worker relay would reproduce or mask the S7 dial failure.
+
+**Unblock list (feeds directly into the W4 method once done):**
+1. Build iroh-docs 0.101 + deps for wasm from the iroh 1.0.3 workspace (or
+   gate iroh-relay's `hyper`/`hyper-util` behind `cfg(not(wasm))` in a
+   patched source).
+2. `consumer-wasm/` harness (already scaffolded) → two browser tabs; run the
+   same join flow N times through the worker relay and N times through an
+   n0 relay (from a machine with working udp/53 egress); compare
+   `sync_peers`/`InsertRemote`/`SyncFinished` and any
+   `Failed to establish connection`.
+3. If worker-only succeeds → relay-specific → ship W2/W3.
+   If both fail alike → engine-level → the fix is feeding the entire dial a
+   relay-addressed `EndpointAddr` (the Worker relay stays the deployment
+   vehicle either way).

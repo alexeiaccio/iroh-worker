@@ -1,0 +1,139 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>iroh-worker — browser check</title>
+<script type="importmap">
+{ "imports": { "@noble/hashes/": "/hashes/" } }
+</script>
+<style>
+  body { font: 14px/1.5 monospace; margin: 2rem; }
+  #log { white-space: pre-wrap; background: #f5f5f5; padding: 1rem; border-radius: 6px; }
+  .pass { color: #0a7d1f; font-weight: bold; }
+  .fail { color: #b00020; font-weight: bold; }
+</style>
+</head>
+<body>
+<h2>iroh-worker browser check</h2>
+<p>Two browser WebSocket clients (native <code>window.WebSocket</code>) do a full
+iroh-relay-v2 handshake and exchange datagrams through the worker relay at
+<code><span id="target"></span></code>.</p>
+<div id="log">running…</div>
+
+<script type="module">
+  import { blake3 } from "@noble/hashes/blake3";
+
+  const RELAY = new URLSearchParams(location.search).get("relay") || "ws://127.0.0.1:8787/relay";
+  document.getElementById("target").textContent = RELAY;
+
+  const logEl = document.getElementById("log");
+  let lines = 0;
+  const log = (cls, msg) => {
+    logEl.insertAdjacentHTML("beforeend", `<div class="${cls}">${msg}</div>`);
+    logEl.insertAdjacentHTML("beforeend", "<div></div>");
+    document.body.dataset.done = lines++;
+    lines = document.querySelectorAll("#log .pass, #log .fail").length;
+    document.body.dataset.pass = document.querySelectorAll("#log .pass").length;
+    document.body.dataset.fail = document.querySelectorAll("#log .fail").length;
+  };
+  const pass = (m) => log("pass", "[+] PASS — " + m);
+  const fail = (m) => log("fail", "[x] FAIL — " + m);
+
+  const DOMAIN = "iroh-relay handshake v1 challenge signature";
+  const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  const fromHex = (s) => new Uint8Array(s.match(/../g).map((h) => parseInt(h, 16)));
+  const varint = (n) => {
+    const out = [];
+    let v = n;
+    do { let b = v & 0x7f; v >>>= 7; if (v) b |= 0x80; out.push(b); } while (v);
+    return new Uint8Array(out);
+  };
+
+  async function makeClient() {
+    const keypair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+    const raw = new Uint8Array(await crypto.subtle.exportKey("raw", keypair.publicKey));
+    return { privateKey: keypair.privateKey, raw, hex: hex(raw) };
+  }
+
+  async function connect(client) {
+    const ws = new WebSocket(RELAY, ["iroh-relay-v2", "iroh-relay-v1"]);
+    const waiters = [];
+    ws.binaryType = "arraybuffer";
+    ws.onmessage = (ev) => {
+      const buf = new Uint8Array(ev.data);
+      const w = waiters.shift();
+      if (w) w(buf);
+    };
+    const next = () => new Promise((r) => waiters.push(r));
+    await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+
+    // ServerChallenge (tag 0, 16B)
+    const challengeFrame = await next();
+    if (challengeFrame[0] !== 0 || challengeFrame.length !== 17) throw new Error("no ServerChallenge");
+    const challenge = challengeFrame.slice(1);
+
+    // ClientAuth: tag 1 + 32B key + varint(64) + 64B sig
+    const message = blake3(challenge, { context: DOMAIN });
+    const sig = new Uint8Array(await crypto.subtle.sign("Ed25519", client.privateKey, message));
+    assert(sig.length === 64, "signature 64 bytes");
+    const payload = new Uint8Array(32 + 1 + 64);
+    payload.set(client.raw, 0);
+    payload.set(varint(64), 32);
+    payload.set(sig, 33);
+    const auth = new Uint8Array(1 + payload.length);
+    auth[0] = 1;
+    auth.set(payload, 1);
+    ws.send(auth);
+
+    const confirm = await next();
+    if (confirm[0] !== 2) throw new Error("expected ServerConfirmsAuth, got tag " + confirm[0]);
+    return { ws, next, client };
+  }
+
+  function assert(cond, msg) { if (!cond) throw new Error("assert: " + msg); }
+
+  function datagramFrame(dstHex, contents) {
+    const dst = fromHex(dstHex);
+    const payload = new Uint8Array(32 + 1 + contents.length);
+    payload.set(dst, 0);
+    payload.set(contents, 33); // ecn byte at 32
+    const out = new Uint8Array(1 + payload.length);
+    out[0] = 4;
+    out.set(payload, 1);
+    return out;
+  }
+
+  try {
+    const a = await makeClient();
+    const b = await makeClient();
+    const ca = await connect(a);
+    const cb = await connect(b);
+    pass("handshake via browser WebSocket + WebCrypto ed25519 (explicit challenge)");
+
+    const payload = new TextEncoder().encode("hello from browser tab A");
+    ca.ws.send(datagramFrame(b.hex, payload));
+    const recv = await cb.next();
+    const tag = recv[0];
+    const key = hex(recv.slice(1, 33));
+    const contents = recv.slice(34);
+    assert(tag === 6, "B received RelayToClientDatagram");
+    assert(key === a.hex, "src key is A");
+    assert(new TextDecoder().decode(contents) === "hello from browser tab A", "payload matches");
+    pass("A → B datagram round-trip in the browser");
+
+    // reverse
+    const payload2 = new TextEncoder().encode("reply from tab B");
+    cb.ws.send(datagramFrame(a.hex, payload2));
+    const recv2 = await ca.next();
+    assert(recv2[0] === 6, "A received RelayToClientDatagram");
+    pass("B → A datagram round-trip in the browser");
+
+    ca.ws.close();
+    document.getElementById("log").insertAdjacentHTML("beforeend", '<div class="pass">ALL PASS (browser)</div>');
+  } catch (err) {
+    fail(err.message);
+    document.getElementById("log").insertAdjacentHTML("beforeend", '<div class="fail">BROWSER CHECK FAILED</div>');
+  }
+</script>
+</body>
+</html>

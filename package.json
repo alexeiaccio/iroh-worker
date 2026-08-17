@@ -1,0 +1,43 @@
+{
+  "name": "iroh-worker",
+  "version": "0.1.0",
+  "private": true,
+  "description": "iroh relay on Cloudflare Workers (TypeScript, Durable Objects)",
+  "type": "module",
+  "scripts": {
+    "dev": "bun alchemy dev",
+    "deploy": "bun alchemy deploy --yes",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint",
+    "test:unit": "vitest run",
+    "test:codec": "vitest run test/codec.test.ts",
+    "test:loopback": "node test/loopback.mjs",
+    "test:latency": "node test/latency.mjs"
+  },
+  "dependencies": {
+    "@noble/curves": "^1.9.0",
+    "@noble/hashes": "^1.8.0",
+    "alchemy": "^2.0.0-beta.72",
+    "effect": "^4.0.0-rc.110"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20260811.1",
+    "@effect/platform-bun": "^4.0.0-rc.110",
+    "@effect/platform-node": "^4.0.0-rc.110",
+    "@effect/tsgo": "^0.36.5",
+    "@effect/vitest": "^4.0.0-rc.110",
+    "@types/node": "^24.0.0",
+    "@types/ws": "^8.5.0",
+    "oxlint": "^1.78.0",
+    "oxlint-tsgolint": "^7.0.2001",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.10",
+    "wrangler": "^4.0.0",
+    "ws": "^8.18.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "esbuild@0.28.1": true,
+    "workerd@1.20260811.1": true
+  }
+}

@@ -43,23 +43,58 @@ traffic end-to-end, with the client-side config surface needed to point at it.
 
 <!-- one line per closed ticket -->
 
+- [W1 · Relay protocol wire format](tickets/W1-relay-protocol-wire-format.md) —
+  closed: spec in `research/relay-protocol.md` (v2, verified against 1.0.3
+  source + PoC). All relay traffic is WS in 1.0.3 (QUIC = QAD only); batches
+  forwarded unchanged; open relays still verify ClientAuth signatures;
+  duplicate ids → active/inactive + Status frames.
+- [W2 · Durable Object relay hub](tickets/W2-durable-object-relay-hub.md) —
+  closed: hub DO + Hibernation built and verified. 14 raw-WS loopback tests,
+  real iroh-relay 1.0.3 client e2e, and a Chromium browser check all pass;
+  A→B forward p50=0.40ms p99=2.29ms locally. Key fixes: attachment
+  deserialize-copy bug, sender-vs-dst key, postcard serde_bytes ClientAuth.
+  (`src/`, tests in `test/`, `client-probe/`.)
+- [W3 · Client config surface](tickets/W3-client-config-surface.md) —
+  closed: `RelayMode::Custom(RelayMap)` is the surface; relay URL from env
+  (native) / build-time const (wasm). `consumer/` crate: two real iroh
+  1.0.3 docs endpoints made the Worker their home relay, the share ticket
+  embeds the Worker relay URL, and a doc entry synced A→B through the relay
+  end-to-end (live `InsertRemote`).
+- [W4 · Does a custom relay change the S7 dial outcome?](tickets/W4-custom-relay-vs-s7-dial.md) —
+  closed (partial): every controlled layer verified against the Worker relay
+  (real client, browser WS, native docs engine 6/6, sub-ms forward). The
+  decisive wasm-docs-vs-n0 comparison is blocked in this environment (n0:
+  hickory DNS egress blocked; wasm: crates.io iroh 1.0.3 won't compile to
+  wasm32 — unconditional hyper→tokio-net→mio in iroh-relay). Unblock list +
+  harness scaffolded in `consumer-wasm/`; attempt log in
+  `research/w4-attempt-log.md`. Verdict pending wasm leg, not evidence of a
+  worker-relay problem.
+
 ## Not yet specified
 
-- [W1 · Relay protocol wire format](tickets/W1-relay-protocol-wire-format.md) —
+All four v1 tickets (W1–W4) are closed. The destination is implemented and
+verified locally: `wrangler dev` + hub DO serve the iroh relay v2 protocol,
+validated by codec/loopback/vitest/browser/real-client/real-docs-engine
+tests. Remaining wrinkle: W4's wasm-vs-n0 S7 comparison is environment- and
+packaging-blocked (see ticket + `research/w4-attempt-log.md`); the deploy
+step (`wrangler deploy` to workers.dev) for a wider live test is not yet
+done.
+
+~~- [W1 · Relay protocol wire format](tickets/W1-relay-protocol-wire-format.md) —
   open. Document the frame layer + handshake from `iroh-relay 1.0.3`
   (`src/protos/{common,handshake,relay,streams}.rs`) so the TS server can be
-  written against a spec, not guesswork.
-- [W2 · Durable Object relay hub](tickets/W2-durable-object-relay-hub.md) —
+  written against a spec, not guesswork.~~ closed
+~~- [W2 · Durable Object relay hub](tickets/W2-durable-object-relay-hub.md) —
   open (blocked by W1). One DO holding the node_id → WebSocket map;
   accept/forward datagrams, disconnect cleanup (`EndpointGone`), ping/pong
-  keepalive, connection + message-size limits.
-- [W3 · Client config surface](tickets/W3-client-config-surface.md) —
+  keepalive, connection + message-size limits.~~ closed
+~~- [W3 · Client config surface](tickets/W3-client-config-surface.md) —
   open. How a consumer app points at the Worker relay (`RelayMode::Custom`
-  wiring, ticket embed, wasm build), validated against Spectre Pocket.
-- [W4 · Does a custom relay change the S7 dial outcome?](tickets/W4-custom-relay-vs-s7-dial.md) —
+  wiring, ticket embed, wasm build), validated against Spectre Pocket.~~ closed
+~~- [W4 · Does a custom relay change the S7 dial outcome?](tickets/W4-custom-relay-vs-s7-dial.md) —
   open (blocked by W2, W3). Two browser tabs join through the Worker relay;
   watch `sync_peers` / `InsertRemote`. If the engine dial still fails, the
-  problem is engine-level, not relay-level — decisive for the whole effort.
+  problem is engine-level, not relay-level — decisive for the whole effort.~~ closed (partial)
 
 ## Out of scope
 

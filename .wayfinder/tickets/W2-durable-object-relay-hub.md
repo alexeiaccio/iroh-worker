@@ -2,7 +2,7 @@
 id: W2
 title: Durable Object relay hub
 type: prototype
-status: open
+status: closed
 blocked_by: [W1]
 assigned:
 ---
@@ -59,3 +59,63 @@ Implications for this ticket:
   (loopback test harness with raw WS in vitest + a manual browser check).
 - Latency/cost numbers: p50/p99 forward latency, connection cost per DO,
   and the decision on classic vs hibernation.
+
+## Resolution
+
+Closed 2026-08-17. Built and verified end-to-end. This ticket became the
+implementation of the Worker, not just a spike.
+
+**Decision: hub DO + Hibernation.** A single `RelayHub` Durable Object
+(`idFromName("hub")`) holds the node_id → socket map, registered by the key
+revealed in `ClientAuth` (no auth token required — the open-relay model).
+Hibernation API (`acceptWebSocket` + tags + alarm): the DO only wakes on
+socket events; one 5s alarm drives keepalive (15s + jitter server Pings, 5s
+pong deadline) and the 30s establish timeout. Classic (non-hibernating) WS
+would keep the isolate busy for idle-but-open connections — rejected.
+
+**Layout** (map files):
+- `src/protocol.ts` — v2 codec: QUIC varints, all frame tags, postcard
+  handshake (incl. the `serde_bytes` LEB128 prefix on ClientAuth signature),
+  golden-vector tests. BLAKE3 derive_key cross-checked against the rust
+  `blake3` crate byte-for-byte.
+- `src/worker.ts` — `/ping` probe (CORS) + `/relay` upgrade validation and
+  `Sec-WebSocket-Protocol` negotiation (v2 picked), routing into the hub.
+- `src/hub.ts` — `RelayHub` DO (hibernation): challenge handshake with
+  ed25519 signature verification (Web Crypto), datagram + batch forwarding
+  (batches forwarded unchanged, src key set to sender), EndpointGone via
+  persisted `sentTo` inverse map (capped 256), duplicate-id demote/promote
+  with Status(1)/(0), ping/pong, 64KiB packet + batch-size caps, silent drop
+  for unknown dst.
+
+**Verified evidence** (all against `wrangler dev` on 127.0.0.1:8787):
+- `test/codec.test.ts` — 28 vitest unit tests incl. upstream golden frame
+  vectors and the rust-cross-checked blake3 derive_key.
+- `test/loopback.mjs` — 14 raw-WS integration tests: handshake +/−,
+  single + batch A→B, unknown-dst + self-datagram, EndpointGone,
+  ping/pong echo, server keepalive, duplicate-id Status, auth enforcement,
+  subprotocol negotiation, upgrade validation. All pass.
+- `test/integration.test.mjs` — vitest wrapper of the same flow. Pass.
+- `client-probe/` — **real `iroh-relay` 1.0.3 client** (native, same WS path
+  as browsers): both handshakes, A→B and B→A datagrams, EndpointGone,
+  client Ping→Pong, server keepalive. ALL PASS. This is the wire-format
+  proof — the real client signs with `blake3::derive_key` exactly as our
+  server verifies.
+- `test/browser.html` + `test/serve.mjs` — browser check driven in a real
+  Chromium via Playwright: two native `window.WebSocket` clients do the full
+  handshake (WebCrypto Ed25519) and both datagram directions. ALL PASS.
+- Latency (local miniflare/workerd): A→B forward p50=0.40ms p99=2.29ms;
+  A→B→A rtt p50=0.73ms p99=2.96ms; handshake p50=3.10ms. Cost: one hub DO,
+  sockets free via hibernation; alarm runs 5s while any socket is open.
+
+**Notable bugs found & fixed during the spike** (worth recording):
+- `deserializeAttachment()` returns a fresh object per call — mutating it in
+  one handler and re-serializing elsewhere silently lost `authed`. Fixed via
+  an in-memory per-socket attachment cache.
+- Relay→client datagram must carry the *sender's* key (was dst key).
+- Real ClientAuth is postcard `[32B key][LEB128(64)+64B sig]` — the
+  `serde_bytes` prefix; initial raw 32+64 decode broke the real client.
+- Batching: upstream forwards batches unchanged (segment_size preserved);
+  the reference PoC's "split into singles" is NOT upstream behavior.
+
+W3 (client config: `RelayMode::Custom` + ticket embed) can now be validated
+against this relay.

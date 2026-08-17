@@ -1,0 +1,28 @@
+[package]
+name = "iroh-worker-client-probe"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Connects to the running iroh-worker relay with the real iroh-relay 1.0.3 client (WS path) and verifies handshake, datagram forwarding, EndpointGone and ping/pong."
+
+[workspace]
+
+[dependencies]
+iroh-relay = { version = "1.0.3", default-features = false, features = ["tls-ring", "test-utils"] }
+iroh-base = { version = "1.0.3", default-features = false, features = ["key", "relay"] }
+iroh-dns = { version = "1.0.3", default-features = false }
+tokio = { version = "1", features = ["full"] }
+tokio-websockets = "0.13.3"
+http = "1"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+bytes = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[[bin]]
+name = "probe"
+path = "src/main.rs"
+
+[[bin]]
+name = "wsdebug"
+path = "src/bin/wsdebug.rs"

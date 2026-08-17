@@ -1,0 +1,20 @@
+[package]
+name = "iroh-worker-consumer"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "W3 consumer: real iroh endpoints (docs engine) pointed at the iroh-worker relay via RelayMode::Custom. Verifies ticket embed + end-to-end doc sync through the Worker relay."
+
+[workspace]
+
+[dependencies]
+iroh = { version = "1.0.3", default-features = false, features = ["metrics", "tls-ring"] }
+iroh-docs = "0.101.0"
+iroh-gossip = "0.101.0"
+iroh-blobs = "0.103.0"
+tokio = { version = "1", features = ["full"] }
+anyhow = "1"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+bytes = "1.12.1"

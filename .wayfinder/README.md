@@ -7,6 +7,7 @@ This repo uses the **local-markdown** issue tracker (no external tracker configu
 Each effort gets its own self-contained directory under `.wayfinder/` (map + `tickets/` + `research/` + `prototypes/`). The v1 effort lives at the root (`.wayfinder/map.md`); later efforts live in their own dirs.
 
 - **v1 — iroh-worker relay**: `.wayfinder/map.md` (charting).
+- **v2 — Effect v4 + Alchemy refactor**: `.wayfinder/alchemy-refactor/map.md` (charting; execution blocks on v1's W4 proof).
 
 ## Where things live
 
