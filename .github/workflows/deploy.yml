@@ -48,6 +48,23 @@ jobs:
       - name: Codec parity tests
         run: npm run test:codec
 
+      # Validate the two secrets against Cloudflare before deploying, so an
+      # auth failure is obvious instead of an opaque Alchemy "Authentication
+      # error". Prints token status + account name, never the token.
+      - name: Check Cloudflare token + account
+        run: |
+          V=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" https://api.cloudflare.com/client/v4/user/tokens/verify)
+          TS=$(node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{try{const j=JSON.parse(d);console.log(j.success?j.result.status:'INVALID')}catch(e){console.log('PARSE_ERR')}})" <<< "$V")
+          echo "token status: $TS"
+          A=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID)
+          AS=$(node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{try{const j=JSON.parse(d);console.log(j.success?('OK account='+j.result.name):'BAD_ACCOUNT_ID')}catch(e){console.log('PARSE_ERR')}})" <<< "$A")
+          echo "account: $AS"
+          [ "$TS" = "active" ] || { echo "::error::CLOUDFLARE_API_TOKEN secret is invalid"; exit 1; }
+          case "$AS" in OK*) ;; *) echo "::error::CLOUDFLARE_ACCOUNT_ID secret is invalid"; exit 1;; esac
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
       # Alchemy deploys via its own CLI (rolldown bundling + state store).
       # GitHub Actions sets CI=true, so Alchemy reads the env-var credentials.
       - name: Deploy (Alchemy) to prod
