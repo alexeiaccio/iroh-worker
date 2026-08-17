@@ -35,6 +35,11 @@ jobs:
       - name: Typecheck (effect-tsgo)
         run: npm run typecheck
 
+      # The effecttsgo plugin is only active after patching oxlint with the
+      # oxlint-tsgolint integration (matches the local setup).
+      - name: Enable effect-tsgo oxlint integration
+        run: npx effect-tsgo patch --oxlint --skip-missing
+
       - name: Lint (oxlint + effecttsgo presets)
         run: npm run lint
 
