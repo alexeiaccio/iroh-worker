@@ -24,7 +24,7 @@ const SUPPORTED_WS_VERSION = "13";
 
 export default Cloudflare.Worker(
   "iroh-worker",
-  { main: "src/worker.ts" },
+  { main: "src/worker.ts", domain: "relay0.iroh.accio.blue" },
   Effect.gen(function* () {
     // init: bind the RelayHub namespace (registers binding + class migration).
     const hubs = yield* RelayHub;
