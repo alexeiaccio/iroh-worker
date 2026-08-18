@@ -71,13 +71,23 @@ traffic end-to-end, with the client-side config surface needed to point at it.
 
 ## Not yet specified
 
-All four v1 tickets (W1–W4) are closed. The destination is implemented and
-verified locally: `wrangler dev` + hub DO serve the iroh relay v2 protocol,
-validated by codec/loopback/vitest/browser/real-client/real-docs-engine
-tests. Remaining wrinkle: W4's wasm-vs-n0 S7 comparison is environment- and
-packaging-blocked (see ticket + `research/w4-attempt-log.md`); the deploy
-step (`wrangler deploy` to workers.dev) for a wider live test is not yet
-done.
+Open follow-ups (post-v1, non-blocking):
+
+- **Production keepalive/GC gap (2026-08-18).** The relay's alarm-driven server
+  keepalive `Ping` and dead-client GC work on local `wrangler dev` but do not
+  fire against the deployed Worker (no server Ping within 25s on a live WS).
+  Not on the sync path — real clients keep the link alive with their own Pings,
+  which the relay echoes (loopback #8 PASS) — but it means the deployed hub
+  won't proactively reap dead connections. Investigate the `state.storage
+  .setAlarm`/`alarm` wiring through the alchemy DO wrapper in production.
+
+All four v1 tickets (W1–W4) are closed; the destination is implemented,
+verified, and deployed. Highlights:
+- Loopback suite against the **deployed** relay: handshake ±, datagram + batch,
+  unknown-dst, self, **EndpointGone** (fixed + verified in prod), client
+  Ping/Pong, plus native/client/browser layers.
+- **W4 wasm leg (2026-08-18): browser-wasm docs sync verified through the
+  deployed relay** — the S7 surface. See W4 ticket + `research/w4-attempt-log.md`.
 
 ~~- [W1 · Relay protocol wire format](tickets/W1-relay-protocol-wire-format.md) —
   open. Document the frame layer + handshake from `iroh-relay 1.0.3`
