@@ -82,3 +82,28 @@ suggests the worker relay would reproduce or mask the S7 dial failure.
    If both fail alike → engine-level → the fix is feeding the entire dial a
    relay-addressed `EndpointAddr` (the Worker relay stays the deployment
    vehicle either way).
+
+## Resolution — wasm leg landed (2026-08-18; completes what was "blocked")
+
+The wasm packaging block was an artifact of a *fresh crates.io* build. Spectre
+Pocket ships a working wasm32 build of iroh 1.0.3 + iroh-docs 0.101, so the
+real S7 surface (wasm docs engine in a browser tab) is runnable. Pointed it at
+the deployed Worker relay via `RelayMode::Custom` + `clear_address_lookup()`
+and drove the S4 spike in two Chromium tabs (Playwright).
+
+**Outcome — relay-specific, verified on the exact S7 engine:**
+- Both nodes bind: `relay_status() = https://relay0.iroh.accio.blue/ connected=true`.
+- A `create_doc` → ticket embeds `relays=[https://relay0.iroh.accio.blue/]`.
+- B `join_and_sync`: `sync=true`; `sync_peers` = A's node id — **dial landed**.
+- A `set(greeting)` → B live `RECEIVED: hello-from-A-…` **InsertRemote delivered**.
+- Fresh B re-joins: **3/3** landed (plus the initial join = 4/4).
+- Repeated sends delivered (6+ records).
+
+This reverses S7's failure mode ("Failed to establish connection", ~1 success
+in the n0 spike) on the **same** engine, tied to the two static-analysis
+culprits removed by this repo: the n0 relay path and the CORS-broken pkarr
+lookup. Full log + caveats in `.wayfinder/research/w4-attempt-log.md`.
+
+**Verdict: W4 closed complete.** The Worker relay is validated end-to-end,
+including browser-wasm docs sync. W2/W3/W4 ship. `consumer-wasm/` harness no
+longer needed as a blocker; it can be dropped or repurposed.

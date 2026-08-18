@@ -366,7 +366,13 @@ export class RelayHub extends Cloudflare.DurableObject<RelayHub>()(
         const list = byNode.get(nodeId);
         let wasActive = att.status === "active";
         if (list) {
-          const idx = list.indexOf(ws);
+          // Key removal by wsId, not object identity: after a hibernation wake
+          // the maps are rebuilt from getWebSockets(), and the wrapper instance
+          // passed to this handler may differ from the one stored in byNode —
+          // indexOf(ws) would silently no-op, leaving the closing socket in the
+          // list (promotion then sends Status to the closing socket itself and
+          // suppresses EndpointGone).
+          const idx = list.findIndex((s) => attachment(s).wsId === wsId);
           if (idx >= 0) list.splice(idx, 1);
           if (list.length === 0) byNode.delete(nodeId);
         }

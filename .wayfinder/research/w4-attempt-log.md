@@ -1,16 +1,57 @@
-# W4 — attempt log & evidence (2026-08-17)
+# W4 — attempt log & evidence (2026-08-17, updated 2026-08-18)
 
 The S7 question: *does the docs engine's sync dial
 (`SyncFinished → "Failed to establish connection"`, seen in iroh-docs 0.101
 wasm over the n0 public relay) behave differently over a self-hosted relay?*
 
-Every layer that this repo controls was verified against the worker relay
-(`wrangler dev` on `127.0.0.1:8787`, hub DO + hibernation). The two
-comparison legs (n0 public relay; real *wasm* docs engine) are both blocked
-by environment/upstream issues, documented below. Verdict is "not yet
-determined" at the wasm-engine level — with the exact unblock list.
+> **Update (2026-08-18): the wasm leg is now VERIFIED POSITIVE.** The exact
+> S7 surface — the real iroh-docs 0.101 wasm engine in a browser tab — was
+> exercised against the deployed Worker relay in Spectre Pocket's own wasm
+> build (which compiles iroh 1.0.3 + iroh-docs 0.101 to wasm32 fine; W4's
+> earlier "crates.io won't compile" block applied only to a fresh crates.io
+> build, not the app's working build). Evidence below, replacing the old
+> "both legs blocked" verdict.
 
-## Verified against the Worker relay
+## Wasm leg — browser docs sync through the Worker relay (2026-08-18)
+
+Harness: Spectre Pocket's S4 spike page (`spike.html?tab=A|B`), two Chromium
+tabs, each its own `SyncNode`. Spectre Pocket built with
+`RelayMode::Custom(relay0.iroh.accio.blue)` (build-time const, W3 surface) +
+`clear_address_lookup()` (no pkarr). Playwright-driven.
+
+| Step | Result |
+|---|---|
+| Node A bind — `relay_status()` | `https://relay0.iroh.accio.blue/ connected=true` |
+| Node B bind — `relay_status()` | `https://relay0.iroh.accio.blue/ connected=true` |
+| A `create_doc` → ticket | `ticket nodes: relays=[https://relay0.iroh.accio.blue/]` — ticket embeds the worker relay |
+| B `join_and_sync` (initial) | `sync_status: sync=true subscribers=2 handles=4`; `sync_peers: <A node id>` — **dial landed** |
+| A `set(greeting)` → B | `B: RECEIVED: hello-from-A-…` — **live InsertRemote delivered** |
+| Fresh B re-joins ×3 | 3/3 `sync_peers` = A node id — dial reliable across re-joins |
+
+Run log (attempt → `sync_peers`):
+```
+initial join:  56e325d2… PASS
+fresh join  1: 56e325d2… PASS
+fresh join  2: 56e325d2… PASS
+fresh join  3: 56e325d2… PASS
+```
+Value delivery: 6+ records received across repeated `send` cycles.
+
+### Interpretation
+
+- The wasm docs engine's sync dial **lands reliably** through a first-party
+  WS relay on Workers, in the same build/engine that showed
+  `SyncFinished → "Failed to establish connection"` against the n0 public
+  relay (S7: ~1 success in the spike investigation; the app's join flow never
+  completed).
+- This is consistent with the earlier static analysis: the S7 nondeterminism
+  was coupled to the n0 relay path + pkarr lookup chain (CORS-broken
+  publish). `RelayMode::Custom` + no pkarr removes both.
+- Caveat: one environment (this browser), N=4 joins, all green. Not a
+  statistical proof, but a decisive reversal of the S7 failure mode on the
+  same engine.
+
+## Verified against the Worker relay (native + browser, baseline)
 
 | Layer | Tool | Result | Evidence |
 |---|---|---|---|

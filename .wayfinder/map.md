@@ -61,14 +61,13 @@ traffic end-to-end, with the client-side config surface needed to point at it.
   embeds the Worker relay URL, and a doc entry synced A→B through the relay
   end-to-end (live `InsertRemote`).
 - [W4 · Does a custom relay change the S7 dial outcome?](tickets/W4-custom-relay-vs-s7-dial.md) —
-  closed (partial): every controlled layer verified against the Worker relay
-  (real client, browser WS, native docs engine 6/6, sub-ms forward). The
-  decisive wasm-docs-vs-n0 comparison is blocked in this environment (n0:
-  hickory DNS egress blocked; wasm: crates.io iroh 1.0.3 won't compile to
-  wasm32 — unconditional hyper→tokio-net→mio in iroh-relay). Unblock list +
-  harness scaffolded in `consumer-wasm/`; attempt log in
-  `research/w4-attempt-log.md`. Verdict pending wasm leg, not evidence of a
-  worker-relay problem.
+  closed: **wasm leg verified 2026-08-18.** Browser-wasm docs sync (the S7
+  surface) through the deployed Worker relay: both nodes connect, ticket
+  embeds the relay URL, B's `sync_peers` lands (dial), and records sync live
+  A→B; fresh joins **4/4** vs n0's S7 ~1-success baseline. Completed via
+  Spectre Pocket's own wasm build (the earlier "crates.io won't compile"
+  block applied only to a fresh build). Verdict: relay-specific. Log in
+  `research/w4-attempt-log.md`.
 
 ## Not yet specified
 
