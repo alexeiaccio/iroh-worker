@@ -15,6 +15,7 @@ import * as HttpServerRequest from "effect/unstable/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/unstable/http/HttpServerResponse";
 
 import { RelayHub } from "./hub";
+import { isAllowedOrigin } from "./origin";
 import { RELAY_PROTOCOL_VERSIONS, negotiateProtocol } from "./protocol";
 
 const RELAY_PATH = "/relay";
@@ -35,18 +36,28 @@ export default Cloudflare.Worker(
         const url = new URL(request.url, "http://relay.invalid");
 
         if (url.pathname === PROBE_PATH) {
-          // Latency probe used by iroh net_report. Cheap, no DO, CORS for browsers.
-          return HttpServerResponse.empty({
-            status: 200,
-            headers: {
-              "Access-Control-Allow-Origin": "*",
-              "Cache-Control": "no-store",
-            },
-          });
+          // Latency probe used by iroh net_report. Browser probes need CORS;
+          // we echo only origins we allow (native probes send no Origin and
+          // need no ACAO header).
+          const origin = Headers.get(request.headers, "Origin").pipe(Option.getOrElse(() => ""));
+          if (origin && !isAllowedOrigin(origin)) {
+            return HttpServerResponse.empty({ status: 403 });
+          }
+          const headers: Record<string, string> = { "Cache-Control": "no-store" };
+          if (origin) headers["Access-Control-Allow-Origin"] = origin;
+          return HttpServerResponse.empty({ status: 200, headers });
         }
 
         if (url.pathname !== RELAY_PATH) {
           return HttpServerResponse.text("Not Found", { status: 404 });
+        }
+
+        // --- Origin allowlist (W5): browsers always send Origin on WS upgrades;
+        // allow *.accio.blue + loopback dev origins, reject the rest. Native
+        // clients (no Origin header) are accepted as-is.
+        const origin = Headers.get(request.headers, "Origin").pipe(Option.getOrElse(() => ""));
+        if (origin && !isAllowedOrigin(origin)) {
+          return HttpServerResponse.text("origin not allowed", { status: 403 });
         }
 
         // --- WS upgrade validation (mirrors upstream http_server.rs) ---

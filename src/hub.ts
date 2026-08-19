@@ -406,7 +406,7 @@ export class RelayHub extends Cloudflare.DurableObject<RelayHub>()(
         }
       });
 
-      const alarm = Effect.gen(function* () {
+      const alarm = Effect.fn(function* () {
         const sockets = yield* state.getWebSockets();
         if (sockets.length === 0) {
           yield* state.storage.deleteAlarm().pipe(Effect.ignore);

@@ -10,7 +10,7 @@ pkarr server CORS-blocks browser publishes, and browser↔browser docs sync
 over the n0 public relay is unreliable (iroh-docs 0.101 wasm). A first-party,
 self-hostable relay on Workers is a general fix for any iroh-in-browser app.
 
-> Planning tracker: `.wayfinder/` (map + tickets). All of W1–W4 are resolved;
+> Planning tracker: `.wayfinder/` (map + tickets). All of W1–W6 are resolved;
 > see `.wayfinder/map.md` and the Dev notes below.
 
 ## Status

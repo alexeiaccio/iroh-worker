@@ -40,6 +40,30 @@ function connect(keypair, { subprotocol = "iroh-relay-v2,iroh-relay-v1", token =
       if (queue.length) resolve(queue.shift());
       else waiters.push(resolve);
     });
+  // Like next(), but resolves `null` if no frame arrives within `ms` — keeps
+  // tests from hanging forever when the server stops sending frames (e.g. the
+  // W6 alarm regression: a silent no-ping server used to hang the suite).
+  // The pending waiter is removed on timeout so it can't swallow a later frame
+  // (a naive `Promise.race([next(), sleep(ms)])` leaks the waiter — a frame
+  // arriving after a timeout then resolves the abandoned promise instead of
+  // the current one, silently eating the frame).
+  const nextTimeout = (ms) =>
+    new Promise((resolve) => {
+      if (queue.length) {
+        resolve(queue.shift());
+        return;
+      }
+      const waiter = (frame) => {
+        clearTimeout(timer);
+        resolve(frame);
+      };
+      waiters.push(waiter);
+      const timer = setTimeout(() => {
+        const i = waiters.indexOf(waiter);
+        if (i >= 0) waiters.splice(i, 1);
+        resolve(null);
+      }, ms);
+    });
   const opened = new Promise((resolve, reject) => {
     ws.on("open", resolve);
     ws.on("error", reject);
@@ -47,7 +71,7 @@ function connect(keypair, { subprotocol = "iroh-relay-v2,iroh-relay-v1", token =
   const closed = new Promise((resolve) => {
     ws.on("close", (code, reason) => resolve({ code, reason: reason.toString() }));
   });
-  return { ws, next, opened, closed };
+  return { ws, next, nextTimeout, opened, closed };
 }
 
 async function handshake(keypair, opts) {
@@ -65,9 +89,10 @@ async function handshake(keypair, opts) {
 
 async function testHandshakePositive() {
   const kp = newKeypair();
-  const { resp } = await handshake(kp);
+  const { c, resp } = await handshake(kp);
   assert(resp.tag === T.ServerConfirmsAuth, "gets ServerConfirmsAuth");
   logPass("explicit-challenge handshake (valid ed25519 signature)");
+  c.ws.close(); // don't leak the socket — it would skew later keepalive/GC tests
   return { kp };
 }
 
@@ -167,7 +192,8 @@ async function testServerKeepalivePing() {
   const deadline = Date.now() + 25_000;
   let answered = false;
   while (Date.now() < deadline) {
-    const resp = await c.next();
+    const resp = await c.nextTimeout(2000);
+    if (resp === null) continue; // no frame in the window; re-check deadline
     if (resp.tag === T.Ping) {
       assert(resp.payload.length === 8, "server ping has 8-byte payload");
       c.ws.send(pong(resp.payload));
@@ -240,9 +266,58 @@ async function testUpgradeValidation() {
   });
   assert(status === 400, `missing ws headers → 400, got ${status} (${body})`);
   const probe = await fetch(WS_URL.replace("ws://", "http://") + "/ping");
-  assert(probe.status === 200, "/ping → 200");
-  assert(probe.headers.get("access-control-allow-origin") === "*", "/ping has CORS");
+  assert(probe.status === 200, "/ping → 200 (native, no Origin)");
+  assert(probe.headers.get("access-control-allow-origin") === null, "no ACAO for Origin-less probe");
   logPass("upgrade validation + /ping probe");
+}
+
+async function testOriginAllowlist() {
+  const url = new URL(RELAY);
+  const proto = "iroh-relay-v2";
+
+  // allowed browser origin → upgrade succeeds
+  const good = new WebSocket(url.toString(), proto, {
+    headers: { Origin: "https://app.accio.blue" },
+  });
+  await new Promise((resolve, reject) => {
+    good.on("open", resolve);
+    good.on("error", reject);
+  });
+  good.close();
+
+  // localhost dev origin → upgrade succeeds
+  const dev = new WebSocket(url.toString(), proto, {
+    headers: { Origin: "http://localhost:8080" },
+  });
+  await new Promise((resolve, reject) => {
+    dev.on("open", resolve);
+    dev.on("error", reject);
+  });
+  dev.close();
+
+  // foreign origin → 403
+  const bad = new WebSocket(url.toString(), proto, {
+    headers: { Origin: "https://evil.example" },
+  });
+  const code = await new Promise((resolve) =>
+    bad.on("unexpected-response", (_r, res) => resolve(res.statusCode)),
+  );
+  assert(code === 403, `foreign Origin → 403, got ${code}`);
+
+  // /ping: allowed origin echoed in ACAO, foreign origin rejected
+  const base = WS_URL.replace("ws://", "http://");
+  const goodPing = await fetch(base + "/ping", {
+    headers: { Origin: "https://relay0.iroh.accio.blue" },
+  });
+  assert(goodPing.status === 200, "allowed /ping → 200");
+  assert(
+    goodPing.headers.get("access-control-allow-origin") === "https://relay0.iroh.accio.blue",
+    "/ping echoes allowed origin",
+  );
+  const badPing = await fetch(base + "/ping", { headers: { Origin: "https://evil.example" } });
+  assert(badPing.status === 403, `foreign /ping → 403, got ${badPing.status}`);
+
+  logPass("origin allowlist (*.accio.blue + localhost) enforced on /relay and /ping");
 }
 
 async function main() {
@@ -257,6 +332,7 @@ async function main() {
     testAuthEnforced,
     testSubprotocolNegotiation,
     testUpgradeValidation,
+    testOriginAllowlist,
   ];
   let failed = 0;
   for (const t of tests) {

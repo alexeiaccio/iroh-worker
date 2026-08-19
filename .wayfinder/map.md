@@ -68,20 +68,42 @@ traffic end-to-end, with the client-side config surface needed to point at it.
   Spectre Pocket's own wasm build (the earlier "crates.io won't compile"
   block applied only to a fresh build). Verdict: relay-specific. Log in
   `research/w4-attempt-log.md`.
+- [W5 · Origin allowlist — relay only for *.accio.blue (+ localhost dev)](tickets/W5-origin-allowlist.md) —
+  closed: `src/origin.ts` `isAllowedOrigin` gates both `/relay` and `/ping` in
+  `src/worker.ts`. No Origin → allow (native); `accio.blue`/`*.accio.blue` +
+  loopback hosts → allow; else 403. `/ping` echoes the allowed origin in ACAO
+  (was `*`) so browser net_report works. Browser-enforced guardrail, not auth.
+  Tests: `test/origin.test.ts` + loopback origin cases.
+- [W6 · Fix DO alarm dispatch — keepalive Ping + GC never ran](tickets/W6-alarm-dispatch-fix.md) —
+  closed: the alarm handler was a bare `Effect.gen` value; the alchemy bridge
+  dispatches handlers as callables and `instance.alarm!(alarmInfo)` threw
+  (`EffectPrimitive is not a function`), so `setAlarm` persisted but the alarm
+  never ran — local dev AND deployed Worker. One-line fix: `Effect.fn`. Loopback
+  `server keepalive Ping` now PASSES; suite 15/15. The map's keepalive/GC
+  follow-up is resolved at the code level (deploy to confirm in prod).
+- **Prod confirmed 2026-08-19:** deployed `--stage prod`; live checks on
+  `relay0.iroh.accio.blue` pass — origin gate (/ping 200/403 + ACAO echo, WS
+  open/403), native handshake, and the **server keepalive Ping now arrives in
+  prod** (was the original gap; connection stays alive after pong).
 
 ## Not yet specified
 
 Open follow-ups (post-v1, non-blocking):
 
-- **Production keepalive/GC gap (2026-08-18).** The relay's alarm-driven server
+- ~~**Production keepalive/GC gap (2026-08-18).** The relay's alarm-driven server
   keepalive `Ping` and dead-client GC work on local `wrangler dev` but do not
   fire against the deployed Worker (no server Ping within 25s on a live WS).
   Not on the sync path — real clients keep the link alive with their own Pings,
   which the relay echoes (loopback #8 PASS) — but it means the deployed hub
   won't proactively reap dead connections. Investigate the `state.storage
-  .setAlarm`/`alarm` wiring through the alchemy DO wrapper in production.
+  .setAlarm`/`alarm` wiring through the alchemy DO wrapper in production.~~ →
+  **resolved 2026-08-18 (W6):** root cause was `alarm` being a bare
+  `Effect.gen` in `src/hub.ts` — the alchemy bridge dispatches handlers as
+  callables and threw before the handler ran. Fixed with `Effect.fn`; loopback
+  keepalive test now passes. **Prod confirmed 2026-08-19** after `--stage prod`
+  deploy: the server keepalive Ping now arrives on the deployed Worker.
 
-All four v1 tickets (W1–W4) are closed; the destination is implemented,
+All six v1 tickets (W1–W6) are closed; the destination is implemented,
 verified, and deployed. Highlights:
 - Loopback suite against the **deployed** relay: handshake ±, datagram + batch,
   unknown-dst, self, **EndpointGone** (fixed + verified in prod), client
