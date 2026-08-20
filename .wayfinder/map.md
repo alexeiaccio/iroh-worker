@@ -85,6 +85,15 @@ traffic end-to-end, with the client-side config surface needed to point at it.
   `relay0.iroh.accio.blue` pass — origin gate (/ping 200/403 + ACAO echo, WS
   open/403), native handshake, and the **server keepalive Ping now arrives in
   prod** (was the original gap; connection stays alive after pong).
+- [W7 · Verify DO hibernation lifecycle in production](tickets/W7-hibernation-lifecycle-verification.md) —
+  closed: deployed hub verified live (probe harness `test/w7-verify.mjs`) —
+  dead-client GC fires (ping 5.6 s, close 10.99 s, 1001 `pong timeout`),
+  establish timeout fires (30.1 s, 1001), alarm continuity holds (300 s idle,
+  15 pings/client, zero gaps), and the eviction boundary rehydrates (post-120 s
+  eviction window: forward + EndpointGone work on reconnect). No config changes
+  needed. Note: alarms prevent hibernation, so the DO stays resident while any
+  socket is attached — the price of server keepalive (W6), a deliberate trade.
+  **All seven v1 tickets closed; destination reached.**
 
 ## Not yet specified
 
@@ -103,22 +112,17 @@ Open follow-ups (post-v1, non-blocking):
   keepalive test now passes. **Prod confirmed 2026-08-19** after `--stage prod`
   deploy: the server keepalive Ping now arrives on the deployed Worker.
 
-All six v1 tickets (W1–W6) are closed; the destination is implemented,
-verified, and deployed. Highlights:
+All seven v1 tickets (W1–W7) are closed; the destination is implemented,
+verified in production, and deployed. Highlights:
 - Loopback suite against the **deployed** relay: handshake ±, datagram + batch,
   unknown-dst, self, **EndpointGone** (fixed + verified in prod), client
   Ping/Pong, plus native/client/browser layers.
 - **W4 wasm leg (2026-08-18): browser-wasm docs sync verified through the
   deployed relay** — the S7 surface. See W4 ticket + `research/w4-attempt-log.md`.
-
-**Open:**
-
-- [W7 · Verify DO hibernation lifecycle in production](tickets/W7-hibernation-lifecycle-verification.md) —
-  open (blocked by W6). W6 fixed alarm dispatch (keepalive Ping fires in prod).
-  Verify dead-client GC (pong timeout), rehydration of the hub index after a
-  real isolate eviction, and alarm continuity across hibernation. Hibernation is
-  automatic via the Hibernation API (no config toggle); the question is whether
-  behavior holds under real production eviction.
+- **W7 hibernation lifecycle (2026-08-20): dead-client GC, establish timeout,
+  alarm continuity, and the eviction boundary all verified against the deployed
+  hub** — `test/w7-verify.mjs` (see W7 ticket + resolution). The map is fully
+  resolved; nothing is left to decide before someone runs the relay for real.
 
 ~~- [W1 · Relay protocol wire format](tickets/W1-relay-protocol-wire-format.md) —
   open. Document the frame layer + handshake from `iroh-relay 1.0.3`
@@ -135,6 +139,12 @@ verified, and deployed. Highlights:
   open (blocked by W2, W3). Two browser tabs join through the Worker relay;
   watch `sync_peers` / `InsertRemote`. If the engine dial still fails, the
   problem is engine-level, not relay-level — decisive for the whole effort.~~ closed (partial)
+~~- [W7 · Verify DO hibernation lifecycle in production](tickets/W7-hibernation-lifecycle-verification.md) —
+  open (blocked by W6). W6 fixed alarm dispatch (keepalive Ping fires in prod).
+  Verify dead-client GC (pong timeout), rehydration of the hub index after a
+  real isolate eviction, and alarm continuity across hibernation. Hibernation is
+  automatic via the Hibernation API (no config toggle); the question is whether
+  behavior holds under real production eviction.~~ closed
 
 ## Out of scope
 
@@ -143,3 +153,7 @@ verified, and deployed. Highlights:
 - Multi-region relay federation, auth, rate-limit billing, observability SaaS.
 - The Spectre Pocket app itself — this repo is the general iroh component;
   Spectre Pocket is a consumer/validation vehicle only.
+- Server-keepalive cost tuning (W7 finding: the always-on 5 s alarm keeps the DO
+  resident while sockets are attached; a client-driven-pings-only variant would
+  let it hibernate). Deferred: an optimization past the v1 destination, for a
+  fresh effort if the relay goes into real multi-tenant use.

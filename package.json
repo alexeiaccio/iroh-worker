@@ -12,6 +12,7 @@
     "test:unit": "vitest run",
     "test:codec": "vitest run test/codec.test.ts",
     "test:loopback": "node test/loopback.mjs",
+    "test:w7": "node test/w7-verify.mjs",
     "test:latency": "node test/latency.mjs"
   },
   "dependencies": {
