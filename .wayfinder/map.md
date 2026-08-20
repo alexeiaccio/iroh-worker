@@ -111,6 +111,15 @@ verified, and deployed. Highlights:
 - **W4 wasm leg (2026-08-18): browser-wasm docs sync verified through the
   deployed relay** — the S7 surface. See W4 ticket + `research/w4-attempt-log.md`.
 
+**Open:**
+
+- [W7 · Verify DO hibernation lifecycle in production](tickets/W7-hibernation-lifecycle-verification.md) —
+  open (blocked by W6). W6 fixed alarm dispatch (keepalive Ping fires in prod).
+  Verify dead-client GC (pong timeout), rehydration of the hub index after a
+  real isolate eviction, and alarm continuity across hibernation. Hibernation is
+  automatic via the Hibernation API (no config toggle); the question is whether
+  behavior holds under real production eviction.
+
 ~~- [W1 · Relay protocol wire format](tickets/W1-relay-protocol-wire-format.md) —
   open. Document the frame layer + handshake from `iroh-relay 1.0.3`
   (`src/protos/{common,handshake,relay,streams}.rs`) so the TS server can be
